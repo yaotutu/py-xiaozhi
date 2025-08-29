@@ -196,3 +196,7 @@ class AudioManager:
 - **常量命名**：使用大写字母和下划线（UPPER_SNAKE_CASE）
 - **私有成员**：使用单下划线前缀（_private_member）
 - **导入顺序**：标准库 → 第三方库 → 本地模块
+
+
+!!! 重要提示
+- 在执行python命令之前，你应该先执行source .venv/bin/activate，进入虚拟环境

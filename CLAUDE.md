@@ -200,3 +200,4 @@ class AudioManager:
 
 !!! 重要提示
 - 在执行python命令之前，你应该先执行source .venv/bin/activate，进入虚拟环境
+- 涉及到更改系统配置的命令，你都应该去告诉我指令，由我来进行修改。

@@ -2,7 +2,7 @@
 * pactl list short sinks  //获取喇叭
 
 pactl get-default-source //获取默认麦克风
-pactl get-default-sink //获取默认的麦克风
+pactl get-default-sink //获取默认的扬声器
 
 pactl set-default-source xxx
 pactl set-default-sink xxx

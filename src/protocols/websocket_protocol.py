@@ -480,6 +480,13 @@ class WebsocketProtocol(Protocol):
                 logger.error(f"不支持的传输方式: {transport}")
                 return
 
+            # 获取会话ID - 与MQTT协议保持一致
+            self.session_id = data.get("session_id", "")
+            if self.session_id:
+                logger.info(f"获取到会话ID: {self.session_id}")
+            else:
+                logger.warning("服务器hello消息中未包含session_id")
+
             # 设置 hello 接收事件
             self.hello_received.set()
 

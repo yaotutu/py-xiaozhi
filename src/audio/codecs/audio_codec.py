@@ -9,7 +9,7 @@ import opuslib
 import sounddevice as sd
 import soxr
 
-from src.audio_codecs.aec_processor import AECProcessor
+from src.audio.codecs.aec_processor import AECProcessor
 from src.constants.constants import AudioConfig
 from src.utils.config_manager import ConfigManager
 from src.utils.logging_config import get_logger

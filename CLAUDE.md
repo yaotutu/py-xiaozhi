@@ -66,7 +66,8 @@ python verify_env.py
 ### 核心组件关系
 - **Application** (`src/application.py`) - 应用主控制器，协调各组件
 - **Protocol** (`src/protocols/`) - 通信协议层，支持WebSocket和MQTT
-- **AudioCodec** (`src/audio_codecs/`) - 音频处理，包括Opus编解码、AEC回声消除
+- **Audio** (`src/audio/`) - 音频基础设施，包括编解码、算法等
+- **ASR** (`src/asr/`) - 语音识别业务，支持本地ASR和远程识别
 - **MCPServer** (`src/mcp/mcp_server.py`) - MCP工具服务器，管理各种工具
 - **ThingManager** (`src/iot/thing_manager.py`) - IoT设备管理器
 - **SimpleCliDisplay** (`src/display/simple_cli_display.py`) - 简化CLI显示界面
@@ -77,11 +78,72 @@ python verify_env.py
 - 音频处理采用队列和流式传输，延迟控制在5ms以内
 - WebSocket/MQTT通信支持自动重连和错误恢复
 
+## 代码结构组织
+
+### 目录结构说明
+```
+src/
+├── asr/                          # 🎯 语音识别业务模块
+│   ├── doubao_asr.py            # DoubaoASR客户端实现
+│   ├── local_handler.py         # 本地ASR处理器
+│   ├── integration.py           # 应用集成层
+│   ├── extensions.py            # Application扩展方法
+│   └── hooks.py                 # 钩子系统和安装逻辑
+│
+├── audio/                        # 🎚️ 音频基础设施模块
+│   ├── algorithms/              # 音频算法
+│   │   ├── vad_detector.py     # VAD语音活动检测
+│   │   └── wake_word_detect.py  # 唤醒词检测
+│   └── codecs/                  # 编解码器
+│       ├── audio_codec.py      # 音频编解码核心
+│       └── aec_processor.py    # AEC回声消除处理器
+│
+├── protocols/                    # 🌐 通信协议
+│   ├── websocket_protocol.py   # WebSocket协议实现
+│   ├── mqtt_protocol.py        # MQTT协议实现
+│   └── protocol.py             # 协议基类
+│
+├── mcp/                         # 🔧 MCP工具系统
+│   ├── mcp_server.py           # MCP服务器核心
+│   └── tools/                  # MCP工具实现
+│
+├── iot/                         # 🏠 物联网设备管理
+│   ├── thing_manager.py        # 设备管理器
+│   └── things/                 # 具体设备实现
+│
+├── display/                     # 🖥️ 用户界面
+│   ├── simple_cli_display.py   # CLI显示接口
+│   └── base_display.py         # 显示基类
+│
+├── core/                        # ⚙️ 核心系统
+│   ├── system_initializer.py   # 系统初始化
+│   └── ota.py                  # OTA更新
+│
+├── utils/                       # 🛠️ 工具类
+│   ├── config_manager.py       # 配置管理
+│   ├── logging_config.py       # 日志配置
+│   └── shortcuts/              # 快捷键管理
+│
+└── constants/                   # 📋 常量定义
+    └── constants.py            # 系统常量
+```
+
+### 模块职责划分
+- **ASR模块** - 专门负责语音识别相关的所有功能，包括本地ASR和远程识别
+- **Audio模块** - 音频基础设施，提供音频算法和编解码能力
+- **Protocol模块** - 通信协议抽象，支持多种协议
+- **MCP模块** - 工具系统，提供各种AI工具能力
+- **IoT模块** - 设备管理，控制智能家居设备
+- **Display模块** - 用户交互界面
+- **Core模块** - 系统核心功能
+- **Utils模块** - 通用工具和配置管理
+
 ## 配置系统
 
 配置文件位于 `config/config.json`，支持分层配置和点记法访问：
 - `SYSTEM_OPTIONS` - 系统配置（设备ID、网络URL、协议选择等）
 - `WAKE_WORD_OPTIONS` - 唤醒词配置（模型路径、灵敏度）
+- `LOCAL_ASR` - 本地语音识别配置（启用状态、DoubaoASR参数）
 - `CAMERA` - 摄像头配置（分辨率、帧率）
 - `SHORTCUTS` - 快捷键配置（通过 pynput 在后台监听）
 - `AEC_OPTIONS` - 回声消除配置（降噪级别、延迟参数）

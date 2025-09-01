@@ -19,7 +19,7 @@ def _hook_audio_codec_initialization(Application):
     """
     try:
         # 导入AudioCodec类
-        from src.audio_codecs.audio_codec import AudioCodec
+        from src.audio.codecs.audio_codec import AudioCodec
         
         # 保存原有的set_encoded_audio_callback方法
         if not hasattr(AudioCodec, '_original_set_encoded_audio_callback'):

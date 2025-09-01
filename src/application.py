@@ -299,7 +299,7 @@ class Application:
                 self.audio_codec = None
                 return
             logger.debug("开始初始化音频编解码器")
-            from src.audio_codecs.audio_codec import AudioCodec
+            from src.audio.codecs.audio_codec import AudioCodec
 
             self.audio_codec = AudioCodec()
             await self.audio_codec.initialize()

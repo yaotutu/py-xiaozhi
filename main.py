@@ -5,6 +5,9 @@ import sys
 from src.application import Application
 from src.utils.logging_config import get_logger, setup_logging
 
+# 导入并安装本地ASR钩子
+from src.asr.hooks import install_local_asr_hooks
+
 logger = get_logger(__name__)
 
 
@@ -54,6 +57,10 @@ async def start_app(protocol: str, skip_activation: bool) -> int:
     启动应用的统一入口（在已有事件循环中执行）.
     """
     logger.info("启动小智AI客户端")
+
+    # 安装本地ASR钩子
+    logger.info("安装本地ASR集成钩子...")
+    install_local_asr_hooks()
 
     # 处理激活流程
     if not skip_activation:

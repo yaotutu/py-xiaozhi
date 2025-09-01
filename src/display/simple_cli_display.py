@@ -94,7 +94,7 @@ class SimpleCliDisplay(BaseDisplay):
     async def start(self):
         """启动CLI显示"""
         print("\n=== AI语音助手启动 ===")
-        print("命令: b=开始对话 | e=停止录音 | r=自动模式 | x=打断 | q=退出 | h=帮助")
+        print("命令: b=手动录音 | e=停止录音 | r=自动模式 | x=打断 | q=退出 | h=帮助")
         print("直接输入文字发送消息\n")
         
         # 启动命令处理任务
@@ -145,21 +145,21 @@ class SimpleCliDisplay(BaseDisplay):
             await self.close()
         elif cmd_lower == "h":
             print("\n命令说明:")
-            print("  b - 开始对话")
-            print("  e - 停止录音")
-            print("  r - 切换自动模式")
+            print("  b - 手动开始录音")
+            print("  e - 手动停止录音")
+            print("  r - 自动模式（VAD检测）")
             print("  x - 打断当前操作")
             print("  q - 退出程序")
             print("  h - 显示帮助")
             print("  其他文字 - 发送文本消息\n")
         elif cmd_lower == "r":
             if self.auto_callback:
-                print("[操作] 切换自动模式")
+                print("[操作] 切换自动模式（VAD检测）")
                 await self.command_queue.put(self.auto_callback)
         elif cmd_lower == "b":
-            if self.auto_callback:
-                print("[操作] 开始对话...")
-                await self.command_queue.put(self.auto_callback)
+            if self.press_callback:
+                print("[操作] 手动开始录音...")
+                await self.command_queue.put(self.press_callback)
         elif cmd_lower == "e":
             if self.release_callback:
                 print("[操作] 停止录音")

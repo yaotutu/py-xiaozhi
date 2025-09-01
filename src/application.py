@@ -12,6 +12,7 @@ from src.mcp.mcp_server import McpServer
 from src.protocols.mqtt_protocol import MqttProtocol
 from src.protocols.websocket_protocol import WebsocketProtocol
 from src.utils.common_utils import handle_verification_code
+from src.utils.audio_debugger import get_audio_debugger
 from src.utils.config_manager import ConfigManager
 from src.utils.logging_config import get_logger
 from src.utils.opus_loader import setup_opus
@@ -80,6 +81,10 @@ class Application:
         # 监听模式和AEC启用状态
         self.listening_mode = ListeningMode.AUTO_STOP
         self.aec_enabled = self.config.get_config("AEC_OPTIONS.ENABLED", True)
+
+        # 手动录音缓存
+        self._manual_recording = False  # 是否正在手动录音
+        self._audio_frames = []  # 音频帧缓存（存储独立的Opus帧）
 
         # 异步组件
         self.audio_codec = None
@@ -316,6 +321,11 @@ class Application:
         关键逻辑：只在LISTENING状态或SPEAKING+REALTIME模式下发送音频数据
         """
         try:
+            # 如果正在手动录音，则缓存音频帧
+            if self._manual_recording:
+                self._audio_frames.append(encoded_data)
+                return
+                
             # 1. LISTENING状态：总是发送（包括实时模式下TTS播放期间）
             # 2. SPEAKING状态：只有在REALTIME模式下才发送（向后兼容）
             should_send = self._should_send_microphone_audio()
@@ -365,12 +375,26 @@ class Application:
         """
         是否应发送麦克风编码后的音频数据到协议层。
         """
-        return self.device_state == DeviceState.LISTENING or (
+        # 如果正在手动录音，则缓存而不发送
+        if self._manual_recording:
+            return False
+            
+        should_send = self.device_state == DeviceState.LISTENING or (
             self.device_state == DeviceState.SPEAKING
             and self.aec_enabled
             and self.keep_listening
             and self.listening_mode == ListeningMode.REALTIME
         )
+        
+        # 只在状态变化时打印调试日志，避免日志太频繁
+        current_state = (self.device_state, should_send, self.aec_enabled, self.keep_listening, self.listening_mode, self._manual_recording)
+        if not hasattr(self, '_last_audio_state') or self._last_audio_state != current_state:
+            logger.info(f"音频发送状态变化: device_state={self.device_state}, should_send={should_send}, "
+                       f"aec_enabled={self.aec_enabled}, keep_listening={self.keep_listening}, "
+                       f"listening_mode={self.listening_mode}, manual_recording={self._manual_recording}")
+            self._last_audio_state = current_state
+        
+        return should_send
 
     def _set_protocol_type(self, protocol_type: str):
         """
@@ -417,7 +441,8 @@ class Application:
         """
         self._create_background_task(
             self.display.set_callbacks(
-                release_callback=self._create_async_callback(self.stop_listening),
+                press_callback=self._create_async_callback(self.start_manual_recording),
+                release_callback=self._create_async_callback(self.stop_manual_recording),
                 auto_callback=self._create_async_callback(self.toggle_chat_state),
                 abort_callback=self._create_async_callback(
                     self.abort_speaking, AbortReason.WAKE_WORD_DETECTED
@@ -651,6 +676,101 @@ class Application:
             
             # 发送停止监听指令到服务端
             await self.protocol.send_stop_listening()
+
+    async def start_manual_recording(self):
+        """
+        手动开始录音（b键）- 使用MANUAL模式.
+        """
+        self.schedule_command_nowait(self._start_manual_recording_impl)
+
+    async def _start_manual_recording_impl(self):
+        """
+        手动开始录音的实现.
+        """
+        logger.info("开始手动录音模式 - 音频将被缓存")
+        
+        # 设置手动录音状态和清空缓存
+        self._manual_recording = True
+        self._audio_frames.clear()
+        
+        if self.device_state == DeviceState.IDLE:
+            # 开启音频通道但不发送到服务端（缓存模式）
+            if not self.protocol.is_audio_channel_opened():
+                success = await self.protocol.open_audio_channel()
+                if not success:
+                    logger.error("打开音频通道失败")
+                    self._manual_recording = False
+                    return
+                    
+            # 清空音频队列
+            if self.audio_codec:
+                await self.audio_codec.clear_audio_queue()
+                
+            # 切换到监听状态（但音频会被缓存而非发送）
+            await self._set_device_state(DeviceState.LISTENING)
+            
+        elif self.device_state == DeviceState.SPEAKING:
+            await self.abort_speaking(AbortReason.NONE)
+            # 重新调用自己
+            await self._start_manual_recording_impl()
+        elif self.device_state == DeviceState.LISTENING:
+            # 如果已在监听，只需设置缓存标志
+            logger.info("切换到手动录音缓存模式")
+
+    async def stop_manual_recording(self):
+        """
+        手动停止录音（e键）- 对应MANUAL模式的停止.
+        """
+        self.schedule_command_nowait(self._stop_manual_recording_impl)
+
+    async def _stop_manual_recording_impl(self):
+        """
+        手动停止录音的实现.
+        """
+        if not self._manual_recording:
+            logger.warning("没有正在进行的手动录音")
+            return
+            
+        frame_count = len(self._audio_frames)
+        total_bytes = sum(len(frame) for frame in self._audio_frames)
+        logger.info(f"停止手动录音 - 发送缓存的音频数据 ({frame_count} 帧, {total_bytes} 字节)")
+        
+        # 停止缓存模式
+        self._manual_recording = False
+        
+        try:
+            if len(self._audio_frames) > 0:
+                # 调试功能：保存音频文件（可通过配置禁用）
+                get_audio_debugger().save_manual_recording(self._audio_frames)
+                
+                # 发送开始监听消息到服务端（MANUAL模式）
+                await self.protocol.send_start_listening(ListeningMode.MANUAL)
+                
+                # 逐帧发送缓存的音频（保持Opus帧完整性）
+                for i, frame in enumerate(self._audio_frames):
+                    await self.protocol.send_audio(frame)
+                    # 添加小延迟模拟实时发送（可选）
+                    if i < len(self._audio_frames) - 1:  # 最后一帧不延迟
+                        await asyncio.sleep(0.01)  # 10ms延迟
+                
+                logger.info(f"完整音频已按帧发送到服务端 ({frame_count} 帧)")
+                
+                # 发送停止监听消息
+                await self.protocol.send_stop_listening()
+            else:
+                logger.info("没有录制到音频数据")
+            
+            # 清空缓存
+            self._audio_frames.clear()
+            
+            # 关闭音频通道
+            await self.protocol.close_audio_channel()
+            await self._set_device_state(DeviceState.IDLE)
+            
+        except Exception as e:
+            logger.error(f"发送缓存音频失败: {e}")
+            self._audio_frames.clear()
+            await self._set_device_state(DeviceState.IDLE)
 
     async def toggle_chat_state(self):
         """

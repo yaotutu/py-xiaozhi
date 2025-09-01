@@ -1176,7 +1176,7 @@ class Application:
         初始化唤醒词检测器.
         """
         try:
-            from src.audio_processing.wake_word_detect import WakeWordDetector
+            from src.audio.algorithms.wake_word_detect import WakeWordDetector
 
             self.wake_word_detector = WakeWordDetector()
 

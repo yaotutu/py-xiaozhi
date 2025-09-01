@@ -417,7 +417,6 @@ class Application:
         """
         self._create_background_task(
             self.display.set_callbacks(
-                press_callback=self._create_async_callback(self.start_listening),
                 release_callback=self._create_async_callback(self.stop_listening),
                 auto_callback=self._create_async_callback(self.toggle_chat_state),
                 abort_callback=self._create_async_callback(
@@ -643,8 +642,15 @@ class Application:
         停止监听的实现.
         """
         if self.device_state == DeviceState.LISTENING:
-            await self.protocol.send_stop_listening()
+            # 先设置状态为IDLE，停止新的音频数据发送
             await self._set_device_state(DeviceState.IDLE)
+            
+            # 清空音频队列，避免残留音频被发送
+            if self.audio_codec:
+                await self.audio_codec.clear_audio_queue()
+            
+            # 发送停止监听指令到服务端
+            await self.protocol.send_stop_listening()
 
     async def toggle_chat_state(self):
         """

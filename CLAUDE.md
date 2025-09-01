@@ -69,7 +69,7 @@ python verify_env.py
 - **AudioCodec** (`src/audio_codecs/`) - 音频处理，包括Opus编解码、AEC回声消除
 - **MCPServer** (`src/mcp/mcp_server.py`) - MCP工具服务器，管理各种工具
 - **ThingManager** (`src/iot/thing_manager.py`) - IoT设备管理器
-- **CliDisplay** (`src/display/cli_display.py`) - CLI显示界面
+- **SimpleCliDisplay** (`src/display/simple_cli_display.py`) - 简化CLI显示界面
 
 ### 异步架构要点
 - 所有核心组件都基于 asyncio 实现异步操作
@@ -180,11 +180,11 @@ class AudioManager:
     def __init__(self, sample_rate=16000, channels=1):
         self.sample_rate = sample_rate  # 音频采样率
         self.channels = channels  # 音频通道数
-        
+
         # 初始化VAD检测器
         # 用于检测语音活动，过滤静音片段
         self.vad = VADDetector()
-        
+
         # 初始化Opus编码器
         # 用于压缩音频数据，降低网络传输带宽
         self.encoder = OpusEncoder(sample_rate, channels)
@@ -201,3 +201,6 @@ class AudioManager:
 !!! 重要提示
 - 在执行python命令之前，你应该先执行source .venv/bin/activate，进入虚拟环境
 - 涉及到更改系统配置的命令，你都应该去告诉我指令，由我来进行修改。
+- /home/yaotutu/lumia-assistant/py-xiaozhi 这是当前项目的main分支对应的代码，main分支的代码功能齐全，必要的时候可以参考这个代码
+- /home/yaotutu/lumia-assistant/xiaozhi-esp32-server 这是对应的服务端代码，我们当前项目是一个客户端
+- /home/yaotutu/lumia-assistant/xiaozhi-esp32 这是一个esp32实现的客户端

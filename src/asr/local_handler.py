@@ -3,12 +3,14 @@
 
 """
 本地ASR处理器
-整合DoubaoASR到现有系统，实现按键式本地语音识别
+整合多种ASR服务到现有系统，实现按键式本地语音识别
+支持DoubaoASR和阿里云ASR
 """
 
 import asyncio
 from typing import List, Optional, Callable
 from src.asr.doubao_asr import DoubaoASRClient, DoubaoASRConfig
+from src.asr.aliyun_asr import AliyunASRClient, AliyunASRConfig
 from src.utils.config_manager import ConfigManager
 from src.utils.logging_config import get_logger
 
@@ -18,15 +20,16 @@ logger = get_logger(__name__)
 class LocalASRHandler:
     """
     本地ASR处理器
-    负责集成DoubaoASR到现有的b/e按键系统中
+    负责集成多种ASR服务到现有的按键系统中
     """
     
     def __init__(self):
         """初始化本地ASR处理器"""
         self.config_manager = ConfigManager.get_instance()
         
-        # DoubaoASR客户端
+        # ASR客户端
         self.asr_client = None
+        self.provider = None
         self.enabled = False
         
         # 状态管理
@@ -49,12 +52,37 @@ class LocalASRHandler:
                 logger.info("本地ASR功能未启用")
                 return
             
+            # 获取ASR提供商
+            self.provider = self.config_manager.get_config("LOCAL_ASR.PROVIDER", "doubao").lower()
+            logger.info(f"ASR提供商: {self.provider}")
+            
+            if self.provider == "doubao":
+                self._init_doubao_asr()
+            elif self.provider == "aliyun":
+                self._init_aliyun_asr()
+            else:
+                logger.error(f"不支持的ASR提供商: {self.provider}")
+                self.enabled = False
+                return
+            
+            if self.asr_client:
+                logger.info("本地ASR处理器初始化成功")
+            else:
+                logger.error("ASR客户端初始化失败")
+                self.enabled = False
+            
+        except Exception as e:
+            logger.error(f"加载本地ASR配置失败: {e}")
+            self.enabled = False
+    
+    def _init_doubao_asr(self):
+        """初始化DoubaoASR"""
+        try:
             # 获取DoubaoASR配置
             asr_config_dict = self.config_manager.get_config("LOCAL_ASR.DOUBAO_ASR", {})
             
             if not asr_config_dict.get("appid") or not asr_config_dict.get("access_token"):
-                logger.warning("DoubaoASR配置不完整，本地ASR功能将禁用")
-                self.enabled = False
+                logger.warning("DoubaoASR配置不完整")
                 return
             
             # 创建DoubaoASR配置
@@ -72,14 +100,68 @@ class LocalASRHandler:
             # 创建ASR客户端
             self.asr_client = DoubaoASRClient(asr_config, on_result_callback=self._on_asr_result)
             
-            logger.info("本地ASR处理器初始化成功")
+            logger.info(f"DoubaoASR初始化成功")
             logger.info(f"  App ID: {asr_config.appid}")
             logger.info(f"  集群: {asr_config.cluster}")
             logger.info(f"  语言: {asr_config.language}")
             
         except Exception as e:
-            logger.error(f"加载本地ASR配置失败: {e}")
-            self.enabled = False
+            logger.error(f"初始化DoubaoASR失败: {e}")
+    
+    def _init_aliyun_asr(self):
+        """初始化阿里云ASR"""
+        try:
+            # 获取阿里云ASR配置
+            asr_config_dict = self.config_manager.get_config("LOCAL_ASR.ALIYUN_ASR", {})
+            
+            # 检查配置完整性
+            has_keys = asr_config_dict.get("access_key_id") and asr_config_dict.get("access_key_secret")
+            has_token = asr_config_dict.get("token")
+            has_app_key = asr_config_dict.get("app_key")
+            
+            if not has_app_key:
+                logger.warning("阿里云ASR配置缺少app_key")
+                return
+            
+            if not has_keys and not has_token:
+                logger.warning("阿里云ASR配置不完整，需要access_key_id+access_key_secret或token")
+                return
+            
+            # 如果两种认证方式都有，优先使用Token（避免权限问题）
+            if has_token:
+                logger.info("检测到Token配置，将使用Token方式认证")
+                # 清空Access Key以避免Token获取
+                asr_config_dict = asr_config_dict.copy()
+                asr_config_dict["access_key_id"] = None
+                asr_config_dict["access_key_secret"] = None
+            
+            # 创建阿里云ASR配置
+            asr_config = AliyunASRConfig(
+                access_key_id=asr_config_dict.get("access_key_id"),
+                access_key_secret=asr_config_dict.get("access_key_secret"),
+                token=asr_config_dict.get("token"),
+                app_key=asr_config_dict["app_key"],
+                sample_rate=asr_config_dict.get("sample_rate", 16000),
+                channels=asr_config_dict.get("channels", 1),
+                bits=asr_config_dict.get("bits", 16),
+                format=asr_config_dict.get("format", "wav")
+            )
+            
+            # 创建ASR客户端
+            self.asr_client = AliyunASRClient(asr_config, on_result_callback=self._on_asr_result)
+            
+            logger.info(f"阿里云ASR初始化成功")
+            logger.info(f"  App Key: {asr_config.app_key}")
+            logger.info(f"  认证方式: {'密钥对' if has_keys else 'Token'}")
+            logger.info(f"  音频格式: {asr_config.format}")
+            
+        except Exception as e:
+            logger.error(f"初始化阿里云ASR失败: {e}")
+            # 如果初始化失败但配置有问题，输出配置错误信息
+            if "无法获取有效的访问Token" in str(e):
+                logger.error("请检查阿里云ASR的access_key_id和access_key_secret是否正确")
+            elif "无效的过期时间格式" in str(e):
+                logger.error("阿里云Token获取失败，可能是网络问题或密钥错误")
     
     def _on_asr_result(self, text: str):
         """ASR识别结果回调"""
@@ -198,6 +280,7 @@ class LocalASRHandler:
         """获取状态信息"""
         return {
             "enabled": self.enabled,
+            "provider": self.provider,
             "connected": self.asr_client is not None,
             "recording": self.is_recording,
             "cached_frames": len(self.audio_frames) if self.is_recording else 0,

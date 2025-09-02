@@ -260,7 +260,7 @@ class AudioManager:
 - **导入顺序**：标准库 → 第三方库 → 本地模块
 
 
-!!! 重要提示
+### 重要提示
 - 在执行python命令之前，你应该先执行source .venv/bin/activate，进入虚拟环境
 - 涉及到更改系统配置的命令，你都应该去告诉我指令，由我来进行修改。
 - /home/yaotutu/lumia-assistant/py-xiaozhi 这是当前项目的main分支对应的代码，main分支的代码功能齐全，必要的时候可以参考这个代码

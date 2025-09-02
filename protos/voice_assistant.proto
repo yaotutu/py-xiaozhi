@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package voice_assistant;
+
+// 语音助手gRPC服务
+// 提供录制控制功能
+service VoiceAssistantService {
+    // 开始录制（对应b键功能）
+    rpc StartRecording(StartRecordingRequest) returns (StartRecordingResponse);
+    
+    // 停止录制（对应e键功能）
+    rpc StopRecording(StopRecordingRequest) returns (StopRecordingResponse);
+}
+
+// 开始录制请求
+message StartRecordingRequest {
+    // 暂无参数，直接触发录制
+}
+
+// 开始录制响应
+message StartRecordingResponse {
+    bool success = 1;          // 是否成功
+    string message = 2;        // 响应消息
+}
+
+// 停止录制请求
+message StopRecordingRequest {
+    // 暂无参数，直接停止录制
+}
+
+// 停止录制响应
+message StopRecordingResponse {
+    bool success = 1;          // 是否成功
+    string message = 2;        // 响应消息
+}

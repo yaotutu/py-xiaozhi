@@ -111,6 +111,9 @@ class Application:
 
         # MCP服务器
         self.mcp_server = McpServer.get_instance()
+        
+        # gRPC服务器
+        self.grpc_server = None
 
         # 消息处理器映射
         self._message_handlers = {
@@ -257,6 +260,9 @@ class Application:
 
         # 初始化MCP服务器
         self._initialize_mcp_server()
+        
+        # 初始化gRPC服务器
+        await self._initialize_grpc_server()
 
         # 设置设备状态
         await self._set_device_state(DeviceState.IDLE)
@@ -1375,10 +1381,18 @@ class Application:
             # 尽早释放音频资源，避免事件循环关闭后再 awaiting 内部 sleep
             await self._safe_close_resource(self.audio_codec, "音频设备")
 
-            # 7. 关闭MCP服务器
+            # 7. 关闭gRPC服务器
+            if self.grpc_server:
+                try:
+                    await self.grpc_server.stop()
+                    logger.info("gRPC服务器已关闭")
+                except Exception as e:
+                    logger.error(f"关闭gRPC服务器失败: {e}")
+
+            # 8. 关闭MCP服务器
             await self._safe_close_resource(self.mcp_server, "MCP服务器")
 
-            # 8. 清理队列
+            # 9. 清理队列
             try:
                 for q in [
                     self.command_queue,
@@ -1419,6 +1433,37 @@ class Application:
         self.mcp_server.set_send_callback(self._send_mcp_message_async)
         # 添加通用工具
         self.mcp_server.add_common_tools()
+
+    async def _initialize_grpc_server(self):
+        """
+        初始化gRPC服务器.
+        """
+        # 检查是否启用gRPC服务器
+        grpc_enabled = self.config.get_config("GRPC_SERVER.ENABLED", False)
+        if not grpc_enabled:
+            logger.info("gRPC服务器未启用")
+            return
+            
+        try:
+            # 导入gRPC相关模块
+            from src.grpc.server import GRPCServer
+            
+            # 获取配置
+            host = self.config.get_config("GRPC_SERVER.HOST", "0.0.0.0")
+            port = self.config.get_config("GRPC_SERVER.PORT", 50051)
+            
+            # 创建gRPC服务器实例
+            self.grpc_server = GRPCServer(self, host, port)
+            
+            # 在后台启动gRPC服务器
+            grpc_task = asyncio.create_task(self.grpc_server.start())
+            self._main_tasks.add(grpc_task)
+            
+            logger.info(f"gRPC服务器初始化完成，将在 {host}:{port} 启动")
+            
+        except Exception as e:
+            logger.error(f"初始化gRPC服务器失败: {e}", exc_info=True)
+            self.grpc_server = None
 
     async def _send_mcp_message_async(self, msg):
         """
